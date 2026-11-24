@@ -28,6 +28,7 @@ const ANY = "any";
 export function BooleanFilter({ name, title, onRemove }: BooleanFilterProps): JSX.Element | null {
   const context = React.useContext(FilterContext) as FilterContextValue | null;
   const filterData = context?.filters?.[name];
+  const mobile = context?.variant === "mobile";
 
   if (!filterData || !context) {
     return null;
@@ -86,7 +87,7 @@ export function BooleanFilter({ name, title, onRemove }: BooleanFilterProps): JS
       <ToggleGroup
         type="single"
         variant="outline"
-        size="sm"
+        size={mobile ? "lg" : "sm"}
         value={current}
         onValueChange={(next: string) => {
           // Clicking the pressed item reports "": treat it as Any.
@@ -94,11 +95,11 @@ export function BooleanFilter({ name, title, onRemove }: BooleanFilterProps): JS
           else if (next === "unknown") setValue("unknown");
           else setValue(next === "true");
         }}
-        className="flex flex-wrap justify-start gap-0.5"
+        className={mobile ? "flex flex-wrap justify-start gap-2" : "flex flex-wrap justify-start gap-0.5"}
         aria-label={label}
       >
         {items.map((item) => (
-          <ToggleGroupItem key={item.value} value={item.value} className="h-6 rounded px-1.5 text-[11px]">
+          <ToggleGroupItem key={item.value} value={item.value} className={mobile ? undefined : "h-6 rounded px-1.5 text-[11px]"}>
             {item.label}
           </ToggleGroupItem>
         ))}

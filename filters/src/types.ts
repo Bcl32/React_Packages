@@ -290,8 +290,22 @@ export type FilterInitialValue =
   | string[]
   | BooleanFilterValue;
 
+/**
+ * How the filter controls are drawn. "compact" (the default) is the dense
+ * admin panel: caption-size labels, 24px toggles, rule pills. "mobile" is
+ * touch-first for any small-screen or customer-facing page: 44px targets,
+ * 16px inputs (no iOS focus zoom), sentence-case labels, no rule pills (each
+ * filter keeps its default rule), an "All" option on toggle rows, and option
+ * rows that scroll sideways instead of wrapping. Chosen explicitly on the
+ * FilterProvider, never from the viewport, so a prerendered page and its
+ * hydrating render always agree.
+ */
+export type FilterVariant = "compact" | "mobile";
+
 export interface FilterContextValue {
   filters: Filters;
+  /** Absent means "compact". */
+  variant?: FilterVariant;
   change_filters: (name: string, key: string, value: unknown) => void;
   // Optional so consumers that build the context by hand keep type-checking;
   // the dynamic UI only renders when these are supplied.

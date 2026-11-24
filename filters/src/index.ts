@@ -31,6 +31,7 @@ export * from "./useEntityFilters";
 export * from "./useEntityGroups";
 export * from "./EntityGroupCards";
 export * from "./FilterProvider";
+export { useFilterVariant } from "./FilterContext";
 export * from "./useFilterContext";
 export * from "./DataTableFilterBar";
 export * from "./PageFilterBar";
@@ -38,6 +39,7 @@ export type {
   FilterValue,
   Filters,
   FilterContextValue,
+  FilterVariant,
   FilterData,
   FilterDisplay,
   FilterOptionSize,

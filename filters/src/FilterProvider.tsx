@@ -1,6 +1,6 @@
 import * as React from "react";
 import { FilterContext } from "./FilterContext";
-import type { Filters, FilterCatalogEntry, FilterInitialValue } from "./types";
+import type { Filters, FilterCatalogEntry, FilterInitialValue, FilterVariant } from "./types";
 
 interface FilterProviderProps {
   filters: Filters;
@@ -11,6 +11,8 @@ interface FilterProviderProps {
   addFilter?: (field: string, initial?: FilterInitialValue) => string | null;
   removeFilter?: (name: string) => void;
   filterCatalog?: FilterCatalogEntry[];
+  /** "compact" (default) or "mobile"; see FilterVariant. */
+  variant?: FilterVariant;
   children: React.ReactNode;
 }
 
@@ -20,6 +22,7 @@ export function FilterProvider({
   addFilter,
   removeFilter,
   filterCatalog,
+  variant = "compact",
   children,
 }: FilterProviderProps) {
   const contextValue = React.useMemo(
@@ -29,8 +32,9 @@ export function FilterProvider({
       add_filter: addFilter,
       remove_filter: removeFilter,
       filter_catalog: filterCatalog,
+      variant,
     }),
-    [filters, changeFilters, addFilter, removeFilter, filterCatalog]
+    [filters, changeFilters, addFilter, removeFilter, filterCatalog, variant]
   );
 
   return (

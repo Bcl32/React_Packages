@@ -46,6 +46,8 @@ export function DebouncedTextFilter({ name, title, onRemove }: DebouncedTextFilt
     return () => clearTimeout(timeoutId);
   }, [inputValue, name]);
 
+  const mobile = context?.variant === "mobile";
+
   // Guard: don't render until filter data is available
   if (!filterData || !context) {
     return null;
@@ -78,7 +80,7 @@ export function DebouncedTextFilter({ name, title, onRemove }: DebouncedTextFilt
       />
       <Input
         variant="background"
-        size="sm"
+        size={mobile ? "lg" : "sm"}
         id={"filter_" + name}
         aria-label={label}
         name={name}
@@ -86,7 +88,8 @@ export function DebouncedTextFilter({ name, title, onRemove }: DebouncedTextFilt
         onChange={handleInputChange}
         type="text"
         placeholder=""
-        className="text-xs md:text-xs"
+        // Mobile: 16px, the size below which iOS zooms the page on focus.
+        className={mobile ? "text-base md:text-base" : "text-xs md:text-xs"}
       />
     </div>
   );

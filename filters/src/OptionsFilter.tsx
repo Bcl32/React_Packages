@@ -23,8 +23,11 @@ interface OptionsFilterProps {
   title?: string;
   options: FilterOption[];
   display?: FilterDisplay;
-  /** Toggle-buttons only: the ToggleGroup cva size the options draw at. */
+  /** Toggle-buttons only: the ToggleGroup cva size the options draw at.
+   *  Default "xs", or "lg" (44px) under the mobile variant. */
   optionSize?: FilterOptionSize;
+  /** Mobile variant only: the text of the option that clears the selection. */
+  allLabel?: string;
   /** Toggle-buttons and chip-toggle: a mark drawn in front of an option's label. */
   optionIcon?: FilterOptionIcon;
   selection?: FilterSelection;
@@ -39,8 +42,9 @@ export function OptionsFilter({
   title,
   options,
   display = "combobox",
-  optionSize = "xs",
+  optionSize,
   optionIcon,
+  allLabel = "All",
   selection = "multi",
   cell_shape = "scalar-array",
   colour_presets,
@@ -48,6 +52,9 @@ export function OptionsFilter({
 }: OptionsFilterProps): JSX.Element | null {
   const context = React.useContext(FilterContext) as FilterContextValue | null;
   const filterData = context?.filters?.[name];
+  const mobile = context?.variant === "mobile";
+  // A size the page asked for wins; otherwise the variant decides.
+  const size: FilterOptionSize = optionSize ?? (mobile ? "lg" : "xs");
 
   if (!filterData || !context) {
     return null;
@@ -72,7 +79,10 @@ export function OptionsFilter({
   const label = title ?? humanizeFieldName(name);
 
   return (
-    <div className="space-y-1">
+    // Mobile: min-w-0 so the sideways-scrolling row scrolls inside whatever
+    // grid or flex item holds this filter, rather than widening it (an item's
+    // min-width is its content's by default).
+    <div className={mobile ? "min-w-0 space-y-1" : "space-y-1"}>
       <FilterHeader
         label={label}
         rule={
@@ -97,6 +107,7 @@ export function OptionsFilter({
           options={options}
           value={currentValue}
           multiple={selection === "multi"}
+          size={mobile ? "default" : "sm"}
           placeholder={`Add ${label.toLowerCase()}...`}
           onChange={setValue}
         />
@@ -107,13 +118,22 @@ export function OptionsFilter({
           options={options}
           value={currentValue}
           multiple={selection === "multi"}
+          size={mobile ? "default" : "sm"}
           placeholder={`Filter ${label.toLowerCase()}...`}
           onChange={setValue}
         />
       )}
 
       {display === "chip-toggle" && (
-        <ChipToggleView options={options} selected={currentValue} icon={optionIcon} onToggle={toggleValue} />
+        <ChipToggleView
+          options={options}
+          selected={currentValue}
+          icon={optionIcon}
+          onToggle={toggleValue}
+          mobile={mobile}
+          allLabel={allLabel}
+          onClear={() => setValue([])}
+        />
       )}
 
       {display === "toggle-buttons" && (
@@ -121,9 +141,11 @@ export function OptionsFilter({
           options={options}
           selected={currentValue}
           multiple={selection === "multi"}
-          size={optionSize}
+          size={size}
           icon={optionIcon}
           onChange={setValue}
+          mobile={mobile}
+          allLabel={allLabel}
         />
       )}
 
@@ -142,11 +164,12 @@ interface ComboboxViewProps {
   options: FilterOption[];
   value: string[];
   multiple: boolean;
+  size: "default" | "sm";
   placeholder: string;
   onChange: (next: string[]) => void;
 }
 
-function ComboboxView({ options, value, multiple, placeholder, onChange }: ComboboxViewProps): JSX.Element {
+function ComboboxView({ options, value, multiple, size, placeholder, onChange }: ComboboxViewProps): JSX.Element {
   // Pairs straight through: the combobox shows the pretty label and reports
   // the option's VALUE. It used to be handed labels alone and map the pick
   // back through a label→value table, which kept only one of two options that
@@ -160,7 +183,7 @@ function ComboboxView({ options, value, multiple, placeholder, onChange }: Combo
     <Combobox
       multiple={multiple}
       freeSolo
-      size="sm"
+      size={size}
       options={pairs}
       value={value}
       onChange={(next: string | string[]) => {
@@ -170,6 +193,18 @@ function ComboboxView({ options, value, multiple, placeholder, onChange }: Combo
     />
   );
 }
+
+/**
+ * A toggle's text: a label with no capitals is capitalised ("active" →
+ * "Active"); anything already mixed-case is a name and is left exactly as
+ * written ("openGrid", "eSUN"), as prettyOptionLabel does for the combobox.
+ */
+function toggleText(label: string): string {
+  return /[A-Z]/.test(label) ? label : capitalize(label);
+}
+
+/** The value of the mobile "All" item; never a real option value. */
+const ALL_VALUE = "\u0000all";
 
 /**
  * An option's text with its mark, if any, in front of it: the option's own
@@ -217,23 +252,40 @@ interface ChipToggleViewProps {
   selected: string[];
   icon?: FilterOptionIcon;
   onToggle: (value: string) => void;
+  mobile?: boolean;
+  allLabel?: string;
+  onClear?: () => void;
 }
 
-function ChipToggleView({ options, selected, icon, onToggle }: ChipToggleViewProps): JSX.Element {
+const CHIP_ON = "bg-primary text-primary-foreground";
+const CHIP_OFF = "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground";
+
+function ChipToggleView({ options, selected, icon, onToggle, mobile = false, allLabel = "All", onClear }: ChipToggleViewProps): JSX.Element {
+  // Mobile: 44px chips in one row that scrolls sideways, led by "All".
+  const chip = mobile
+    ? "inline-flex shrink-0 snap-start items-center min-h-11 px-4 rounded-full text-sm transition-colors"
+    : "inline-flex items-center px-1.5 rounded-full text-[11px] leading-5 transition-colors";
   return (
-    <div className="flex flex-wrap gap-0.5">
+    <div className={mobile ? "flex flex-nowrap gap-2 overflow-x-auto snap-x pb-1" : "flex flex-wrap gap-0.5"}>
+      {mobile && (
+        <button
+          type="button"
+          aria-pressed={selected.length === 0}
+          onClick={() => onClear?.()}
+          className={`${chip} ${selected.length === 0 ? CHIP_ON : CHIP_OFF}`}
+        >
+          {allLabel}
+        </button>
+      )}
       {options.map((o) => {
         const on = selected.includes(o.value);
         return (
           <button
             key={o.value}
             type="button"
+            aria-pressed={on}
             onClick={() => onToggle(o.value)}
-            className={`inline-flex items-center px-1.5 rounded-full text-[11px] leading-5 transition-colors ${
-              on
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-            }`}
+            className={`${chip} ${on ? CHIP_ON : CHIP_OFF}`}
           >
             <OptionLabel option={o} text={o.label} icon={icon} />
           </button>
@@ -250,10 +302,24 @@ interface ToggleButtonsViewProps {
   size: FilterOptionSize;
   icon?: FilterOptionIcon;
   onChange: (next: string[]) => void;
+  mobile?: boolean;
+  allLabel?: string;
 }
 
-function ToggleButtonsView({ options, selected, multiple, size, icon, onChange }: ToggleButtonsViewProps): JSX.Element {
-  const groupClassName = `flex flex-wrap justify-start ${size === "xs" ? "gap-0.5" : size === "tile" ? "gap-1.5" : "gap-1"}`;
+function ToggleButtonsView({ options, selected, multiple, size, icon, onChange, mobile = false, allLabel = "All" }: ToggleButtonsViewProps): JSX.Element {
+  // Mobile: one row that scrolls sideways (snap per item) instead of wrapping
+  // into a block, led by an "All" item that clears the selection, which is
+  // pressed whenever nothing is selected. Touch has no hover to discover
+  // "click the pressed one again to clear".
+  const groupClassName = mobile
+    ? "flex flex-nowrap justify-start gap-2 overflow-x-auto snap-x pb-1"
+    : `flex flex-wrap justify-start ${size === "xs" ? "gap-0.5" : size === "tile" ? "gap-1.5" : "gap-1"}`;
+  const itemClassName = mobile ? "shrink-0 snap-start" : undefined;
+  const allItem = mobile ? (
+    <ToggleGroupItem key={ALL_VALUE} value={ALL_VALUE} className={itemClassName}>
+      {allLabel}
+    </ToggleGroupItem>
+  ) : null;
   const stacked = size === "tile";
   // `xs` by default: inside the filter grid these are captions, and a
   // full-height button row is what made an options filter twice as tall as a
@@ -270,13 +336,18 @@ function ToggleButtonsView({ options, selected, multiple, size, icon, onChange }
         type="multiple"
         variant="outline"
         size={size}
-        value={selected}
-        onValueChange={(value: string[]) => onChange(value)}
+        value={mobile && selected.length === 0 ? [ALL_VALUE] : selected}
+        onValueChange={(value: string[]) =>
+          // "All" picked while something was selected clears the selection;
+          // picking a real option while "All" showed pressed drops "All".
+          onChange(value.includes(ALL_VALUE) && selected.length > 0 ? [] : value.filter((v) => v !== ALL_VALUE))
+        }
         className={groupClassName}
       >
+        {allItem}
         {options.map((o) => (
-          <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled}>
-            <OptionLabel option={o} text={capitalize(o.label)} icon={icon} stacked={stacked} />
+          <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled} className={itemClassName}>
+            <OptionLabel option={o} text={toggleText(o.label)} icon={icon} stacked={stacked} />
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -287,13 +358,14 @@ function ToggleButtonsView({ options, selected, multiple, size, icon, onChange }
       type="single"
       variant="outline"
       size={size}
-      value={selected[0] ?? ""}
-      onValueChange={(value: string) => onChange(value ? [value] : [])}
+      value={selected[0] ?? (mobile ? ALL_VALUE : "")}
+      onValueChange={(value: string) => onChange(value && value !== ALL_VALUE ? [value] : [])}
       className={groupClassName}
     >
+      {allItem}
       {options.map((o) => (
-        <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled}>
-          <OptionLabel option={o} text={capitalize(o.label)} icon={icon} stacked={stacked} />
+        <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled} className={itemClassName}>
+          <OptionLabel option={o} text={toggleText(o.label)} icon={icon} stacked={stacked} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

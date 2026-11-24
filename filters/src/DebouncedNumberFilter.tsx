@@ -205,6 +205,9 @@ type Bound = "min" | "max";
 export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumberFilterProps): JSX.Element | null {
   const context = React.useContext(FilterContext) as FilterContextValue | null;
   const adapterFor = useNumberAdapter();
+  // Mobile: 44px boxes at 16px, a larger thumb, 44px Min/Max, no +/- (touch
+  // types or drags; the nudge buttons are a pointer convenience).
+  const mobile = context?.variant === "mobile";
 
   // Safe access to filter data - handles React batching timing issues
   const filterData = context?.filters?.[name];
@@ -318,13 +321,14 @@ export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumber
   const isAtMin = inputValue.min === slider_min;
   const isAtMax = inputValue.max === slider_max;
 
+  const snapSize = mobile ? "min-h-11 px-3 text-sm" : "text-[10px] px-1";
   const minBtnClass = isAtMin
-    ? "text-[10px] font-semibold text-primary bg-primary/15 px-1 rounded transition-colors"
-    : "text-[10px] font-medium text-muted-foreground hover:text-primary hover:bg-accent px-1 rounded transition-colors";
+    ? `${snapSize} font-semibold text-primary bg-primary/15 rounded transition-colors`
+    : `${snapSize} font-medium text-muted-foreground hover:text-primary hover:bg-accent rounded transition-colors`;
 
   const maxBtnClass = isAtMax
-    ? "text-[10px] font-semibold text-primary bg-primary/15 px-1 rounded transition-colors"
-    : "text-[10px] font-medium text-muted-foreground hover:text-primary hover:bg-accent px-1 rounded transition-colors";
+    ? `${snapSize} font-semibold text-primary bg-primary/15 rounded transition-colors`
+    : `${snapSize} font-medium text-muted-foreground hover:text-primary hover:bg-accent rounded transition-colors`;
 
   const label = title ?? humanizeFieldName(name);
   const spoken = (value: number) => formatNumber(value, attr, { adapter, unit: true });
@@ -365,13 +369,16 @@ export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumber
       }}
       type="text"
       inputMode="decimal"
-      className="flex-1 min-w-0 h-6 text-[11px] md:text-[11px] tabular-nums text-center [appearance:textfield] px-1 py-0"
+      className={`flex-1 min-w-0 tabular-nums text-center [appearance:textfield] px-1 py-0 ${
+        mobile ? "h-11 text-base md:text-base" : "h-6 text-[11px] md:text-[11px]"
+      }`}
     />
   );
 
   // The +/− buttons are for the pointer: a keyboard nudges from inside the box
   // with the arrow keys, so the buttons stay out of the tab order.
   const stepButtons = (b: Bound) => {
+    if (mobile) return null;
     const which = b === "min" ? "minimum" : "maximum";
     const cls = "text-muted-foreground hover:text-foreground text-[11px] leading-none px-0.5 hover:bg-accent rounded";
     return (
@@ -384,7 +391,7 @@ export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumber
 
   const slider = (
     <SliderPrimitive.Root
-      className="relative flex w-full touch-none select-none items-center"
+      className={`relative flex w-full touch-none select-none items-center ${mobile ? "h-11" : ""}`}
       value={[inputValue.min, inputValue.max]}
       onValueChange={handleSliderChange}
       min={slider_min}
@@ -392,14 +399,14 @@ export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumber
       step={slider_step}
       aria-label={`${label} range`}
     >
-      <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-secondary">
+      <SliderPrimitive.Track className={`relative w-full grow overflow-hidden rounded-full bg-secondary ${mobile ? "h-2" : "h-1"}`}>
         <SliderPrimitive.Range className="absolute h-full bg-primary" />
       </SliderPrimitive.Track>
       {[inputValue.min, inputValue.max].map((value, index) => (
         <SliderPrimitive.Thumb
           key={index}
           aria-valuetext={spoken(value)}
-          className="block h-3 w-3 rounded-full border-2 border-primary bg-background ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+          className={`block ${mobile ? "h-6 w-6" : "h-3 w-3"} rounded-full border-2 border-primary bg-background ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50`}
         />
       ))}
     </SliderPrimitive.Root>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { X } from "lucide-react";
 import { FILTER_HEADER_ATTR } from "./FilterTargeting";
+import { useFilterVariant } from "./FilterContext";
 
 interface FilterHeaderProps {
   /** Already-resolved label — schema `title`, or a humanized field name. */
@@ -34,19 +35,26 @@ interface FilterHeaderProps {
  * chrome as the package's own cards.
  */
 export function FilterHeader({ label, rule, actions, onRemove }: FilterHeaderProps): JSX.Element {
+  // Mobile: the label is a readable 14px sentence-case heading, the rule pill
+  // is left out (the filter keeps its default rule) and the ✕ is a 44px target.
+  const mobile = useFilterVariant() === "mobile";
   return (
     // Marked so a shortcut landing on this card can focus the actual control
     // rather than the rule pill or the ✕, both of which precede it in document
     // order — see FilterTargeting's focusControl.
     <div className="flex min-w-0 items-center gap-1" {...{ [FILTER_HEADER_ATTR]: "" }}>
       <span
-        className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        className={
+          mobile
+            ? "truncate text-sm font-medium text-foreground"
+            : "truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        }
         title={label}
       >
         {label}
       </span>
 
-      {rule && (
+      {rule && !mobile && (
         <button
           type="button"
           onClick={rule.onToggle}
@@ -64,11 +72,13 @@ export function FilterHeader({ label, rule, actions, onRemove }: FilterHeaderPro
             <button
               type="button"
               onClick={onRemove}
-              className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
+              className={`rounded text-muted-foreground transition-colors hover:bg-accent hover:text-destructive ${
+                mobile ? "inline-flex h-11 w-11 items-center justify-center" : "p-0.5"
+              }`}
               title={`Remove ${label} filter`}
               aria-label={`Remove ${label} filter`}
             >
-              <X size={12} />
+              <X size={mobile ? 18 : 12} />
             </button>
           )}
         </span>

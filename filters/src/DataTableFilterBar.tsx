@@ -9,7 +9,7 @@ import { baseFieldName } from "./BuildFilterCatalog";
 import { pumpFilterRequests, registerFilterBar } from "./FilterTargeting";
 import type { SearchFieldEntry } from "./FilterSearch";
 import { chipLabel } from "./filterText";
-import type { Filters, FilterCatalogEntry, FilterInitialValue, FilterOptionIcon, FilterOptionSize } from "./types";
+import type { Filters, FilterCatalogEntry, FilterInitialValue, FilterOptionIcon, FilterOptionSize, FilterVariant } from "./types";
 import { ListFilter, X } from "lucide-react";
 import { CustomTooltip } from "@bcl32/utils/Tooltip";
 import { useNumberAdapter } from "@bcl32/utils/NumberAdapter";
@@ -156,6 +156,8 @@ interface UseDataTableFilterBarProps {
    * chips that read as the page's headline state rather than a footnote.
    */
   size?: "default" | "large";
+  /** How the filter cards draw: "compact" (default) or "mobile"; see FilterVariant. */
+  variant?: FilterVariant;
 }
 
 export function useDataTableFilterBar({
@@ -176,6 +178,7 @@ export function useDataTableFilterBar({
   optionIcons,
   collapsible = true,
   size = "default",
+  variant = "compact",
 }: UseDataTableFilterBarProps): DataTableFilter {
   const large = size === "large";
   const adapterFor = useNumberAdapter();
@@ -424,6 +427,7 @@ export function useDataTableFilterBar({
       addFilter={addFilter}
       removeFilter={removeFilter}
       filterCatalog={filterCatalog}
+      variant={variant}
     >
       {/* One padded block, not three nested ones: the old pt-2 / py-2 /
           pb-1 stack spent ~24px of the panel on its own margins. The bottom
