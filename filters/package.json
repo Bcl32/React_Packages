@@ -154,6 +154,7 @@
   "bcl32": {
     "barrelOnlyModules": [
       "EntityGroupCards",
+      "FilterContext",
       "FilterSearch",
       "subFilters"
     ]

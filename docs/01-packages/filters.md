@@ -51,7 +51,7 @@ import { FilterProvider } from "@bcl32/filters/FilterProvider";
 import type { ModelData, Filters } from "@bcl32/filters/types";
 ```
 
-> **Note:** `EntityGroupCards`, `useEntityGroups`, `getGroupableAttrs`, and `useDataTableFilterBar` have **no dedicated subpath entry** in `package.json` exports — reach them only via the `.` barrel import.
+> **Note:** `EntityGroupCards`, `useEntityGroups`, `getGroupableAttrs`, `useDataTableFilterBar`, and `useFilterVariant` have **no dedicated subpath entry** in `package.json` exports — reach them only via the `.` barrel import.
 
 ---
 
