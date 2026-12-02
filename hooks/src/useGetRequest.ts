@@ -4,7 +4,10 @@ import { apiFetch } from "./apiFetch";
 
 interface UseGetRequestOptions {
   queryKey?: string[];
+  /** Omitted: the QueryClient's default (TanStack's `true` if it sets none). */
   enabled?: boolean;
+  /** Omitted: the QueryClient's default staleTime (TanStack's 0 if it sets
+   * none). Pass `0` to make this one read always stale. */
   staleTime?: number;
   responseType?: "json" | "text";
   /** Per-request timeout in ms; `null` disables. Defaults to 30s — a GET
@@ -30,6 +33,18 @@ const getRequest = async <T>(
   return (await res.json()) as T;
 };
 
+/**
+ * GET `url` through TanStack Query, cached under `queryKey` (default `[url]`).
+ *
+ * `staleTime` and `enabled` are forwarded ONLY when the caller passes them.
+ * Omitted, the QueryClient's `defaultOptions.queries` decide (an app's shared
+ * staleTime, e.g. 30 s), and TanStack's own defaults (0 = always stale,
+ * enabled) apply only when the client sets none. They are left out rather than
+ * passed as `undefined` because TanStack merges options with a spread
+ * (`{...defaults, ...options}`), where an explicit `undefined` would REPLACE
+ * the client's default — which made every read without a `staleTime` always
+ * stale, refetched on every mount and every tab return.
+ */
 export const useGetRequest = <T = unknown>(
   url: string,
   options?: UseGetRequestOptions,
@@ -37,7 +52,7 @@ export const useGetRequest = <T = unknown>(
   return useQuery<T, ApiError>({
     queryKey: options?.queryKey ?? [url],
     queryFn: () => getRequest<T>(url, options?.responseType, options?.timeoutMs),
-    enabled: options?.enabled,
-    staleTime: options?.staleTime,
+    ...(options?.enabled !== undefined && { enabled: options.enabled }),
+    ...(options?.staleTime !== undefined && { staleTime: options.staleTime }),
   });
 };
