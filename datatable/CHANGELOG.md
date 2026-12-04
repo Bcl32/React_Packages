@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.3.1
+
+### Patch Changes
+
+- 408c535: feat(datatable): scroll the table layout inside its own frame
+
 ## 3.3.0
 
 ### Minor Changes
