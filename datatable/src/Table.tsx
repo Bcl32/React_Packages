@@ -9,9 +9,11 @@ const Table = React.forwardRef<
      *  `<table>`: collapsed borders ignore `border-radius`, a div does not,
      *  and its `overflow` clips the header ground to the rounded corners. */
     wrapperClassName?: string;
+    /** The wrapper element, for a consumer that makes it the scroller. */
+    wrapperRef?: React.Ref<HTMLDivElement>;
   }
->(({ className, wrapperClassName, ...props }, ref) => (
-  <div className={cn("relative w-full overflow-x-auto", wrapperClassName)}>
+>(({ className, wrapperClassName, wrapperRef, ...props }, ref) => (
+  <div ref={wrapperRef} className={cn("relative w-full overflow-x-auto", wrapperClassName)}>
     <table
       ref={ref}
       className={cn("w-full caption-bottom text-sm", className)}

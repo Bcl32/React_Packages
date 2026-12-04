@@ -30,6 +30,12 @@ export interface TableViewProps<TData extends RowData> {
   table: TanstackTable<TData>;
   columnsCount: number;
   scrollRef: React.RefObject<HTMLDivElement>;
+  /** The table's own frame is the vertical scroller, not `scrollRef`. The
+   *  frame shrinks to fit a bounded flex parent, so its top (with a sticky
+   *  header) and its bottom edge (with a sticky footer) both stay in view and
+   *  only the rows scroll. Needs every ancestor down to it to be a
+   *  `min-h-0` flex column; DataTable sets that up. */
+  frameScrolls?: boolean;
   virtualized?: boolean;
   estimatedRowHeight?: number;
   cellClassName?: string;
@@ -96,15 +102,17 @@ export function TableView<TData extends RowData>(
   const tableInstance = props.table;
   const totalSize = tableInstance.getTotalSize();
 
-  // Virtualization plumbing. The scroll ref belongs to DataTable's internal
-  // scroll region. When `virtualized` is set, we attempt to virtualize against
-  // it; if the parent didn't give DataTable a bounded flex context, the scroll
-  // region won't actually scroll and the virtualizer harmlessly renders all
-  // rows (same as non-virtualized).
+  // Virtualization plumbing. The scroller is the table's own frame under
+  // `frameScrolls`, else DataTable's internal scroll region. When `virtualized`
+  // is set, we attempt to virtualize against it; if the parent didn't give
+  // DataTable a bounded flex context, it won't actually scroll and the
+  // virtualizer harmlessly renders all rows (same as non-virtualized).
+  const frameRef = React.useRef<HTMLDivElement>(null);
+  const scrollEl = () => (props.frameScrolls ? frameRef.current : props.scrollRef.current);
   const rows = tableInstance.getRowModel().rows;
   const virtualizer = useVirtualizer({
     count: props.virtualized ? rows.length : 0,
-    getScrollElement: () => props.scrollRef.current,
+    getScrollElement: scrollEl,
     estimateSize: () => props.estimatedRowHeight ?? 56,
     overscan: 8,
     measureElement: (el) => el.getBoundingClientRect().height,
@@ -115,14 +123,14 @@ export function TableView<TData extends RowData>(
   const bodyRef = React.useRef<HTMLTableSectionElement>(null);
   const scrollToRowIndex = (index: number) => {
     if (props.virtualized) virtualizer.scrollToIndex(index, { align: "start" });
-    else scrollRenderedRowToTop(bodyRef.current, props.scrollRef.current, index);
+    else scrollRenderedRowToTop(bodyRef.current, scrollEl(), index);
   };
   const handleRef = props.scrollHandleRef;
   React.useEffect(() => {
     if (!handleRef) return;
     handleRef.current = {
       getFirstVisibleRowIndex: () =>
-        firstVisibleRowIndex(bodyRef.current, props.scrollRef.current),
+        firstVisibleRowIndex(bodyRef.current, scrollEl()),
       scrollToRowIndex,
     };
     return () => {
@@ -167,21 +175,22 @@ export function TableView<TData extends RowData>(
           this element; Tailwind has no such class, but tailwind-merge read it
           as a size and dropped `text-sm`, so bodies fell back to 16px. */}
       <Table
-        wrapperClassName="rounded-lg border-[3px] bg-card"
+        wrapperRef={frameRef}
+        wrapperClassName={cn(
+          "rounded-lg border-[3px] bg-card",
+          props.frameScrolls && "min-h-0 overflow-auto",
+        )}
         style={props.virtualized ? { tableLayout: "fixed" } : undefined}
       >
-        {/* `sticky top-0` does NOT stick, and the classes are kept only so the
-            header keeps its opaque ground and stacking order. Measured: the
-            nearest scroll container to this <thead> is the wrapper the `Table`
-            primitive puts around every table (`overflow-x-auto`, which makes
-            the block axis a scroll container too), and that wrapper is as tall
-            as its content and never scrolls vertically. The region that does
-            scroll is three levels up, in DataTable. Sticky resolves against the
-            nearest scrolling ancestor, so it has nothing to stick to.
-            This is why the toolbar carries a `SortControl` at all — see the
-            note at the top of that file. Making the header genuinely sticky
-            means moving the vertical scroll onto this wrapper, which is a
-            change to the `Table` primitive every consumer shares. */}
+        {/* Sticky resolves against the nearest scrolling ancestor, which is
+            this table's wrapper (`overflow-x-auto` makes the block axis a
+            scroll container too). Under `frameScrolls` the wrapper is the
+            vertical scroller, so the header sticks. Without it the wrapper is
+            as tall as its content and the region that scrolls is up in
+            DataTable, so the header scrolls away; the classes then only keep
+            its opaque ground and stacking order. That case is why the toolbar
+            carries a `SortControl` at all; see the note at the top of that
+            file. */}
         <TableHeader className="sticky top-0 z-10 bg-card">
           {tableInstance.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id} className="bg-muted/40 hover:bg-muted/40">
@@ -323,9 +332,12 @@ export function TableView<TData extends RowData>(
           )}
         </TableBody>
         {hasFooter && (
-          <TableFooter>
+          // Pinned to the frame's bottom edge like the header is to its top. The
+          // ground goes opaque on the <tfoot> and the tint moves to the row, or
+          // the rows would show through it as they scroll under.
+          <TableFooter className={props.frameScrolls ? "sticky bottom-0 z-10 bg-card" : undefined}>
             {tableInstance.getFooterGroups().map((footerGroup) => (
-              <TableRow key={footerGroup.id}>
+              <TableRow key={footerGroup.id} className={props.frameScrolls ? "bg-muted/50" : undefined}>
                 {footerGroup.headers.map((header) => {
                   const align = alignOf(header.column);
                   return (

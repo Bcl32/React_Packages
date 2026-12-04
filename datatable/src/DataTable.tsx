@@ -470,6 +470,13 @@ export function DataTable<TData extends RowData>(
   // these props, and the props a page passes directly are what every shape
   // shares.
   const base = activeView.base;
+  // The <table> layout: the fallthrough of the view switch below. Board and
+  // sections without a `board` config land here too.
+  const isTableLayout =
+    base !== "detail" &&
+    base !== "cards" &&
+    base !== "gallery" &&
+    !((base === "board" || base === "sections") && props.board);
   const renderCard = activeView.renderCard ?? props.renderCard;
   const renderCardWrapper = activeView.renderCardWrapper ?? props.renderCardWrapper;
   const renderSectionWrapper = activeView.renderSectionWrapper ?? props.renderSectionWrapper;
@@ -569,12 +576,22 @@ export function DataTable<TData extends RowData>(
 
       {/* The detail view is the one layout that does not scroll as a block: it
           owns two independently scrolling panes, so the region around them has
-          to be a fixed-height box rather than a scroller. */}
+          to be a fixed-height box rather than a scroller.
+          The table layout scrolls inside its own frame instead (TableView's
+          `frameScrolls`), so the frame's header and bottom edge stay in view
+          rather than the bottom only arriving at the end of the scroll. The
+          region and the view wrapper are shrinkable flex columns to hand the
+          frame a bounded height; flex rather than `h-full`/`max-h-full`
+          because a percentage resolves to nothing under a parent bounded only
+          by `max-height`, and flex shrinking still works there. The region
+          keeps `overflow-auto` as the fallback for an unbounded parent, where
+          the frame never shrinks and the page scrolls as it always did. */}
       <div
         ref={scrollRef}
         className={cn(
           "flex-1 min-h-0",
-          base === "detail" ? "overflow-hidden" : "overflow-auto"
+          base === "detail" ? "overflow-hidden" : "overflow-auto",
+          isTableLayout && "flex flex-col"
         )}
       >
         {/* mode="wait" so the two layouts never overlap in the scroll region —
@@ -583,7 +600,9 @@ export function DataTable<TData extends RowData>(
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={view}
-            className={base === "detail" ? "h-full" : undefined}
+            className={
+              base === "detail" ? "h-full" : isTableLayout ? "flex min-h-0 flex-col" : undefined
+            }
             initial={animateViews ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
             exit={animateViews ? { opacity: 0 } : undefined}
@@ -679,6 +698,7 @@ export function DataTable<TData extends RowData>(
                 table={tableInstance}
                 columnsCount={resolvedColumns.length}
                 scrollRef={scrollRef}
+                frameScrolls
                 virtualized={props.virtualized}
                 estimatedRowHeight={props.estimatedRowHeight}
                 cellClassName={cellClassName}
