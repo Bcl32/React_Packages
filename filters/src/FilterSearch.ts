@@ -52,6 +52,18 @@ export interface SearchFieldEntry {
   kind: SearchFieldKind;
   /** Enumerable values for value-first matching; empty for number/datetime. */
   values: SearchValueEntry[];
+  /**
+   * A text column's values too long to offer as suggestions, normalised for
+   * matching. They are searched, not shown: typed text found in one is
+   * offered as a plain "contains" on the column.
+   */
+  unlisted?: string[];
+  /**
+   * A text column with more distinct values than the index holds. What typed
+   * text would match beyond them is unknown, so the plain "contains" is always
+   * on offer for it.
+   */
+  partial?: boolean;
   /** Live data bounds, kind-specific — shown as the suggestion detail. */
   min?: number;
   max?: number;
@@ -89,8 +101,15 @@ interface GroupCountLike {
 
 /** Values longer than this can't be a useful chip/suggestion (textarea junk). */
 const MAX_VALUE_LENGTH = 60;
-/** Bound per-field index size so huge free-text columns stay cheap. */
-const MAX_VALUES_PER_FIELD = 300;
+/**
+ * Bound per-field index size so a huge free-text column stays cheap to scan on
+ * every keystroke. High enough that a page's names all fit (a column of 567
+ * part names lost 262 of them to a bound of 300); a text column that still
+ * overflows it is marked `partial`. Listed and unlisted values share it.
+ */
+const MAX_VALUES_PER_FIELD = 5000;
+/** Typed text shorter than this is not offered as a "contains" search. */
+const MIN_CONTAINS_LENGTH = 2;
 
 function statValue(stats: DatasetStats, field: string, name: string): unknown {
   return stats?.[field]?.find((s) => s.name === name)?.value;
@@ -206,11 +225,18 @@ export function BuildFilterSearchIndex(
       // (textareas) still supports a useful contains-search, so keep the field.
       const hasCountStat = statValue(datasetStats, field, "count") !== undefined;
       if (hasCountStat && groups.length === 0) continue;
-      const values = groups
-        .filter((g) => g.name.length <= MAX_VALUE_LENGTH)
-        .slice(0, MAX_VALUES_PER_FIELD)
-        .map((g) => ({ value: g.name, label: g.name, count: g.length }));
-      index.push({ ...base, values });
+      const values: SearchValueEntry[] = [];
+      const unlisted: string[] = [];
+      for (const g of groups.slice(0, MAX_VALUES_PER_FIELD)) {
+        if (g.name.length <= MAX_VALUE_LENGTH) values.push({ value: g.name, label: g.name, count: g.length });
+        else unlisted.push(normalize(g.name));
+      }
+      index.push({
+        ...base,
+        values,
+        unlisted: unlisted.length > 0 ? unlisted : undefined,
+        partial: groups.length > MAX_VALUES_PER_FIELD,
+      });
       continue;
     }
 
@@ -523,14 +549,31 @@ export function SearchFilterIndex(
   }
 
   // Bare scan: values first (the "PLA" case), then field names.
+  const typed = rawQuery.trim();
+  // Text columns with no values to look in at all (a description): offered as
+  // a "contains" search only when nothing else matched, see below.
+  const blind: FilterSuggestion[] = [];
   for (const entry of index) {
     if (!usable(entry)) continue;
 
+    if (entry.kind === "string" && typed.length >= MIN_CONTAINS_LENGTH) {
+      const contains: FilterSuggestion = {
+        field: entry.field,
+        label: `${entry.title} contains "${typed}"`,
+        detail: KIND_DETAIL.string,
+        score: 6,
+        action: { type: "string-value", field: entry.field, value: typed },
+      };
+      // The text is in a value too long to list, so the plain search is sure
+      // to find it; or the column holds more than was indexed, and it may.
+      if (entry.partial || entry.unlisted?.some((value) => value.includes(query))) pool.push(contains);
+      else if (entry.values.length === 0 && !entry.unlisted) blind.push({ ...contains, score: 2 });
+    }
+
     for (const v of entry.values) {
-      const valueScore = Math.max(
-        matchScore(normalize(v.label), query),
-        matchScore(normalize(v.value), query),
-      );
+      const labelScore = matchScore(normalize(v.label), query);
+      const valueScore =
+        v.value === v.label ? labelScore : Math.max(labelScore, matchScore(normalize(v.value), query));
       if (valueScore === 0) continue;
       const popularity = Math.min(5, Math.log2(1 + (v.count ?? 0)));
       pool.push({
@@ -556,6 +599,10 @@ export function SearchFilterIndex(
       });
     }
   }
+
+  // Nothing matched anywhere: the typed text may still be in a column whose
+  // values were never counted, which beats "No matching filters".
+  if (pool.length === 0) pool.push(...blind);
 
   // Dedupe on the resulting action, keeping the best-scored variant.
   const best = new Map<string, FilterSuggestion>();
