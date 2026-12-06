@@ -28,6 +28,12 @@ export interface AddFilterOptions {
    * for defaults the UI seeds on the user's behalf.
    */
   pinned?: boolean;
+  /**
+   * The filter's comparison rule ("equals", "all"...), which `initial` cannot
+   * carry. For a caller that set the filter up before adding it (the Add
+   * filter dialog); omitted, the attribute's own rule stands.
+   */
+  rule?: string;
 }
 
 export interface UseEntityFiltersOptions {
@@ -230,6 +236,7 @@ export function useEntityFilters(
       const built = CreateFilter(attr, datasetStats);
       if (!built) return null;
       const filter = seedFilter(built, initial);
+      if (addOptions?.rule !== undefined) filter.rule = addOptions.rule;
 
       // Pick the key from current state so it can be returned synchronously
       // (the updater below runs later, on React's schedule). The updater still

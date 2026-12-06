@@ -40,9 +40,18 @@ export function DebouncedTextFilter({ name, title, onRemove }: DebouncedTextFilt
       return;
     }
     if (!context?.filters?.[name]) return;
-    const timeoutId = setTimeout(() => {
-      context?.change_filters(name, "value", inputValue);
-    }, 500);
+    // Nothing to send when the box already shows the filter's value: an
+    // outside write (a reset, a quick pick) lands here through the sync above.
+    if (inputValue === ((context.filters[name].value as string) ?? "")) return;
+    const send = () => context?.change_filters(name, "value", inputValue);
+    // No timer at a zero delay, so there is no pending write for an unmount
+    // to drop (see FilterContextValue.commitDelay).
+    const delay = context?.commitDelay ?? 500;
+    if (delay <= 0) {
+      send();
+      return;
+    }
+    const timeoutId = setTimeout(send, delay);
     return () => clearTimeout(timeoutId);
   }, [inputValue, name]);
 

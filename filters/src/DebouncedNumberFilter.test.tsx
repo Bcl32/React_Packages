@@ -192,3 +192,31 @@ describe("DebouncedNumberFilter keyboard and names", () => {
     expect(view.container.querySelector('[aria-label="Weight range"]')).not.toBeNull();
   });
 });
+
+describe("DebouncedNumberFilter commitDelay", () => {
+  // The +/− buttons move the range the way the slider does: through the
+  // debounce, not as typed text.
+  const nudgeMin = (commitDelay?: number) => {
+    const changeFilters = vi.fn();
+    const view = render(
+      <FilterProvider filters={weight()} changeFilters={changeFilters} commitDelay={commitDelay}>
+        <DebouncedNumberFilter name="weight" title="Weight" />
+      </FilterProvider>,
+    );
+    act(() => void fireEvent.click(view.getByRole("button", { name: "Raise Weight minimum" })));
+    return changeFilters;
+  };
+
+  it("waits 500 ms by default", () => {
+    const changeFilters = nudgeMin();
+    expect(changeFilters).not.toHaveBeenCalled();
+    wait();
+    expect(changeFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes at once at a zero delay, leaving nothing for an unmount to drop", () => {
+    const changeFilters = nudgeMin(0);
+    expect(changeFilters).toHaveBeenCalledTimes(1);
+    expect(changeFilters.mock.calls[0].slice(0, 2)).toEqual(["weight", "value"]);
+  });
+});

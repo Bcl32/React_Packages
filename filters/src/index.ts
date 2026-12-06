@@ -21,6 +21,7 @@ export * from "./GetActiveFilters";
 export * from "./CreateFilter";
 export * from "./BuildFilterCatalog";
 export * from "./AddFilterPicker";
+export * from "./AddFilterDialog";
 export * from "./FilterSearch";
 export * from "./FilterSearchBar";
 export * from "./FilterSearchHotkey";

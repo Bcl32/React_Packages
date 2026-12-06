@@ -3,13 +3,14 @@ import * as React from "react";
 import { FilterProvider } from "./FilterProvider";
 import { OrderFilters } from "./OrderFilters";
 import { FilterElement } from "./FilterElement";
+import { AddFilterDialog, type AddFilterGroups } from "./AddFilterDialog";
 import { AddFilterPicker } from "./AddFilterPicker";
 import { FilterSearchBar } from "./FilterSearchBar";
 import { baseFieldName } from "./BuildFilterCatalog";
 import { pumpFilterRequests, registerFilterBar } from "./FilterTargeting";
 import type { SearchFieldEntry } from "./FilterSearch";
 import { chipLabel } from "./filterText";
-import type { Filters, FilterCatalogEntry, FilterInitialValue, FilterOptionIcon, FilterOptionSize, FilterVariant } from "./types";
+import type { DatasetStats, Filters, FilterCatalogEntry, FilterInitialValue, FilterOptionIcon, FilterOptionSize, FilterVariant } from "./types";
 import { ListFilter, X } from "lucide-react";
 import { CustomTooltip } from "@bcl32/utils/Tooltip";
 import { useNumberAdapter } from "@bcl32/utils/NumberAdapter";
@@ -88,10 +89,32 @@ interface UseDataTableFilterBarProps {
   addFilter?: (
     field: string,
     initial?: FilterInitialValue,
-    options?: { pinned?: boolean },
+    options?: { pinned?: boolean; rule?: string },
   ) => string | null;
   removeFilter?: (name: string) => void;
   filterCatalog?: FilterCatalogEntry[];
+  /**
+   * What "+ Add filter" opens. `picker` (the default) is the small dropdown of
+   * attributes, which adds the chosen one empty. `dialog` is AddFilterDialog:
+   * the attributes in a list beside the chosen one's real control, so the
+   * filter lands on the page already set. The dialog builds its filter from
+   * `datasetStats`, so without that the picker is drawn instead.
+   */
+  addFilterUi?: "picker" | "dialog";
+  /** useEntityFilters' `datasetStats`. Needed by the Add filter dialog. */
+  datasetStats?: DatasetStats;
+  /**
+   * The unfiltered rows, as handed to useEntityFilters. With them the Add
+   * filter dialog shows how many rows a value would leave and offers
+   * one-click values taken from the data.
+   */
+  dataset?: unknown[] | null;
+  /**
+   * The Add filter dialog's list by topic (sections of fields, in the page's
+   * words) and the fields to tuck behind its "rarely used" fold. Without it
+   * the dialog groups by kind of filter. The dropdown ignores it.
+   */
+  filterGroups?: AddFilterGroups;
   // Optional — enables the free-text filter search box in the toolbar.
   searchIndex?: SearchFieldEntry[];
   /**
@@ -169,6 +192,10 @@ export function useDataTableFilterBar({
   addFilter,
   removeFilter,
   filterCatalog,
+  addFilterUi = "picker",
+  filterGroups,
+  datasetStats,
+  dataset,
   searchIndex,
   columns,
   columnVisibility,
@@ -325,7 +352,26 @@ export function useDataTableFilterBar({
       />
     ) : null;
 
-  const addPicker = canAddFilters ? (
+  const addPicker = !canAddFilters ? null : addFilterUi === "dialog" && datasetStats ? (
+    <AddFilterDialog
+      catalog={catalog}
+      filters={allFilters ?? {}}
+      datasetStats={datasetStats}
+      dataset={dataset}
+      // Controlled for the same reason as the picker below.
+      open={addPickerOpen}
+      onOpenChange={setAddPickerOpen}
+      onAdd={(field, value, options) => {
+        addFilter!(field, value, options);
+        setOpen(true);
+      }}
+      size={size}
+      preferredFields={columnFields(columns, columnVisibility)}
+      optionSizes={optionSizes}
+      optionIcons={optionIcons}
+      groups={filterGroups}
+    />
+  ) : (
     <AddFilterPicker
       catalog={catalog}
       // Controlled so the `f <entity> a` shortcut can open it; the picker
@@ -341,7 +387,7 @@ export function useDataTableFilterBar({
       }}
       size={size}
     />
-  ) : null;
+  );
 
   const toggle = collapsible ? (
     <button

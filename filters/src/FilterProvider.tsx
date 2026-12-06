@@ -13,6 +13,8 @@ interface FilterProviderProps {
   filterCatalog?: FilterCatalogEntry[];
   /** "compact" (default) or "mobile"; see FilterVariant. */
   variant?: FilterVariant;
+  /** Debounce of the number and text controls in ms (default 500); see FilterContextValue. */
+  commitDelay?: number;
   children: React.ReactNode;
 }
 
@@ -23,6 +25,7 @@ export function FilterProvider({
   removeFilter,
   filterCatalog,
   variant = "compact",
+  commitDelay,
   children,
 }: FilterProviderProps) {
   const contextValue = React.useMemo(
@@ -33,8 +36,9 @@ export function FilterProvider({
       remove_filter: removeFilter,
       filter_catalog: filterCatalog,
       variant,
+      commitDelay,
     }),
-    [filters, changeFilters, addFilter, removeFilter, filterCatalog, variant]
+    [filters, changeFilters, addFilter, removeFilter, filterCatalog, variant, commitDelay]
   );
 
   return (

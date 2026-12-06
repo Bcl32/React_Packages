@@ -306,6 +306,14 @@ export interface FilterContextValue {
   filters: Filters;
   /** Absent means "compact". */
   variant?: FilterVariant;
+  /**
+   * How long the number and text controls wait after the last move or
+   * keystroke before writing, in ms. Absent means 500, which suits a table
+   * that re-filters on every write. 0 writes at once: for a host with nothing
+   * expensive behind the write that may unmount the control at any moment
+   * (the Add filter dialog), where a pending write would be lost.
+   */
+  commitDelay?: number;
   change_filters: (name: string, key: string, value: unknown) => void;
   // Optional so consumers that build the context by hand keep type-checking;
   // the dynamic UI only renders when these are supplied.

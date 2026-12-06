@@ -217,7 +217,7 @@ export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumber
   const filterValue = filterData ? (filterData["value"] as NumberRange) : { min: 0, max: 0 };
 
   // The range the card shows: the slider and histogram write it as they move,
-  // and it reaches the table through the 500 ms debounce below.
+  // and it reaches the table through the debounce below (500 ms by default).
   const [inputValue, setInputValue] = React.useState<NumberRange>(filterValue);
   // What the table filters by now. A range equal to it is never sent again,
   // which is what stops an outside reset echoing back as a second write.
@@ -247,10 +247,18 @@ export function DebouncedNumberFilter({ name, title, onRemove }: DebouncedNumber
   React.useEffect(() => {
     if (!context?.filters?.[name]) return;
     if (sameRange(inputValue, committedRef.current)) return;
-    const timeoutId = setTimeout(() => {
+    const send = () => {
       committedRef.current = inputValue;
       context?.change_filters(name, "value", inputValue);
-    }, 500);
+    };
+    // No timer at a zero delay, so there is no pending write for an unmount
+    // to drop (see FilterContextValue.commitDelay).
+    const delay = context?.commitDelay ?? 500;
+    if (delay <= 0) {
+      send();
+      return;
+    }
+    const timeoutId = setTimeout(send, delay);
     return () => clearTimeout(timeoutId);
   }, [inputValue.min, inputValue.max, name]);
 
