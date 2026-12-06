@@ -110,11 +110,17 @@ interface UseDataTableFilterBarProps {
    */
   dataset?: unknown[] | null;
   /**
-   * The Add filter dialog's list by topic (sections of fields, in the page's
-   * words) and the fields to tuck behind its "rarely used" fold. Without it
-   * the dialog groups by kind of filter. The dropdown ignores it.
+   * The Add filter dialog's tabs by topic (sections of fields, in the page's
+   * words) and the fields to tuck away on its last, "Rarely used" tab. Without
+   * it the tabs are the kinds of filter. The dropdown ignores it.
    */
   filterGroups?: AddFilterGroups;
+  /**
+   * Where the Add filter dialog keeps the reader's own choice of what its
+   * Common tab holds (localStorage), e.g. "pt:parts-common-filters:v1".
+   * Without it the choice lasts until the page is left.
+   */
+  commonFiltersStorageKey?: string;
   // Optional — enables the free-text filter search box in the toolbar.
   searchIndex?: SearchFieldEntry[];
   /**
@@ -194,6 +200,7 @@ export function useDataTableFilterBar({
   filterCatalog,
   addFilterUi = "picker",
   filterGroups,
+  commonFiltersStorageKey,
   datasetStats,
   dataset,
   searchIndex,
@@ -370,6 +377,7 @@ export function useDataTableFilterBar({
       optionSizes={optionSizes}
       optionIcons={optionIcons}
       groups={filterGroups}
+      commonFiltersStorageKey={commonFiltersStorageKey}
     />
   ) : (
     <AddFilterPicker
