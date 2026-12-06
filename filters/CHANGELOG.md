@@ -1,5 +1,11 @@
 # @bcl32/filters
 
+## 5.10.1
+
+### Patch Changes
+
+- 873c36e: fix(filters): find every name in the filter search
+
 ## 5.10.0
 
 ### Minor Changes
