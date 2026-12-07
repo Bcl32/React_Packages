@@ -5,7 +5,8 @@ import { AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@bcl32/utils/cn";
 import type { RowData } from "@bcl32/data-utils";
 
-import { RowCard, BOARD_POS_ATTR } from "./RowCard";
+import { RowCard, BOARD_POS_ATTR, CARD_MOTION_MAX_ROWS } from "./RowCard";
+import { LANE_PAGE } from "./BoardView";
 import type { CardRenderOptions } from "./RowCard";
 import type { BoardConfig, BoardLane, GroupingLevel } from "./BoardView";
 import {
@@ -466,7 +467,32 @@ export function SectionsView<TData extends RowData>(
   }, [leaves]);
 
   const reduceMotion = useReducedMotion();
-  const animated = (props.animate ?? true) && !reduceMotion;
+  const animated =
+    (props.animate ?? true) && !reduceMotion && rows.length <= CARD_MOTION_MAX_ROWS;
+
+  // ---- How much of each section is drawn ----------------------------------
+  // As the board's lanes: a section draws `LANE_PAGE` cards and a "show more"
+  // button for the rest, because every card of every open section used to
+  // mount at once (782 for 610 parts in several groups). By section path, so
+  // a section keeps what it was opened to across a filter or a sort.
+  const [shown, setShown] = React.useState<Record<string, number>>({});
+  const limitOf = (path: string) => Math.max(LANE_PAGE, shown[path] ?? 0);
+  /** Draw at least `count` cards of a section, rounded up to whole pages. */
+  const reveal = React.useCallback((path: string, count: number) => {
+    setShown((prev) => {
+      if (Math.max(LANE_PAGE, prev[path] ?? 0) >= count) return prev;
+      return { ...prev, [path]: Math.ceil(count / LANE_PAGE) * LANE_PAGE };
+    });
+  }, []);
+  /** Draw the first card of row `index`, wherever in its section it sits. */
+  const revealRowIndex = (index: number) => {
+    for (const leaf of leaves) {
+      const pos = leaf.items.findIndex((item) => item.index === index);
+      if (pos < 0) continue;
+      reveal(leaf.node.path, pos + 1);
+      return;
+    }
+  };
 
   // ---- Scroll hand-off to and from the other layouts -----------------------
   const handleRef = props.scrollHandleRef;
@@ -475,10 +501,15 @@ export function SectionsView<TData extends RowData>(
     handleRef.current = {
       getFirstVisibleRowIndex: () =>
         firstVisibleRowIndex(containerRef.current, props.scrollRef.current),
-      // Nothing is virtualized here; a collapsed section's cards are the one
-      // thing not in the DOM, and a missing target is a no-op by contract.
-      scrollToRowIndex: (index) =>
-        scrollRenderedRowToTop(containerRef.current, props.scrollRef.current, index),
+      // Nothing is virtualized here. A collapsed section's cards are not in
+      // the DOM, and a missing target is a no-op by contract; a card past its
+      // section's last drawn one is drawn first.
+      scrollToRowIndex: (index) => {
+        revealRowIndex(index);
+        requestAnimationFrame(() =>
+          scrollRenderedRowToTop(containerRef.current, props.scrollRef.current, index)
+        );
+      },
     };
     return () => {
       handleRef.current = null;
@@ -488,6 +519,7 @@ export function SectionsView<TData extends RowData>(
     const pending = props.restoreRowIndex?.current;
     if (pending == null) return;
     props.restoreRowIndex!.current = null;
+    revealRowIndex(pending);
     const raf = requestAnimationFrame(() =>
       scrollRenderedRowToTop(containerRef.current, props.scrollRef.current, pending)
     );
@@ -531,7 +563,11 @@ export function SectionsView<TData extends RowData>(
     if (sec < 0 || sec >= leaves.length) return;
     const count = leaves[sec].items.length;
     if (count === 0) return;
-    setFocus({ sec, pos: Math.max(0, Math.min(pos, count - 1)) });
+    const to = Math.max(0, Math.min(pos, count - 1));
+    // The cursor may walk past the section's last drawn card: draw up to it
+    // in the same render that moves the focus.
+    reveal(leaves[sec].node.path, to + 1);
+    setFocus({ sec, pos: to });
     wantFocusRef.current = true;
   };
 
@@ -598,7 +634,10 @@ export function SectionsView<TData extends RowData>(
   }
 
   const renderCards = (leaf: LeafSection<TData>, secIndex: number, columnCap?: number) => {
-    const cards = leaf.items.map((item, pos) => {
+    const limit = limitOf(leaf.node.path);
+    const left = leaf.items.length - limit;
+    const drawn = left > 0 ? leaf.items.slice(0, limit) : leaf.items;
+    const cards = drawn.map((item, pos) => {
       const key = posKey(secIndex, pos);
       return (
         <React.Fragment key={item.row.id}>
@@ -667,6 +706,15 @@ export function SectionsView<TData extends RowData>(
         }}
       >
         {animated ? <AnimatePresence initial={false}>{cards}</AnimatePresence> : cards}
+        {left > 0 && (
+          <button
+            type="button"
+            onClick={() => reveal(leaf.node.path, limit + LANE_PAGE)}
+            className="col-span-full rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          >
+            Show {Math.min(LANE_PAGE, left)} more ({left} not shown)
+          </button>
+        )}
       </div>
     );
   };

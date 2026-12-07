@@ -77,7 +77,7 @@ CARDS      cardMinWidth  ── overrides ──►  CARD_SIZE_WIDTHS {260, 320,
               └─ measured: cols = floor((width + 12) / (min + 12))
                  …which drives BOTH the CSS grid and the virtualizer chunking
 GALLERY    GALLERY_SIZE_WIDTHS {104, 144, 208}   same preset NAMES, different px
-BOARD      cardMinWidth = lane width             not virtualized
+BOARD      cardMinWidth = lane width             not virtualized; 60 cards a lane, then "show more"
 DETAIL     detailListWidth 300 · estimatedDetailRowHeight 68
 ```
 
@@ -963,7 +963,8 @@ The pixels of a drag, shared by Home Helper and Print Tracker, still with no dra
 ### Layout & keyboard
 
 - Lanes are a horizontal flex row, each `cardMinWidth` wide and non-shrinking; the shared scroll region scrolls sideways. Lane headers are `sticky top-0` with an opaque background so cards don't scroll through them.
-- **Not virtualized.** Consumers load whole collections client-side and a lane holds a fraction of that; the grid's chunk virtualizer is shaped around one flat row list and doesn't transfer to per-lane scrolling. Revisit if a lane ever holds thousands.
+- **Not virtualized, but paged.** The grid's chunk virtualizer is shaped around one flat row list and doesn't transfer to per-lane scrolling. A lane (and a section of the sections layout) draws `LANE_PAGE` (60) cards and a "Show 60 more (N not shown)" button for the rest; its header count and aggregate still cover every row. The keyboard cursor and the scroll hand-off draw whatever they need to reach (End opens the whole lane). Before this, a board of 1,500 rows in three lanes mounted 1,500 cards and asked for as many thumbnails.
+- **Card motion stops above `CARD_MOTION_MAX_ROWS` (60) rows** in the board and sections layouts: `layout: true` makes framer-motion measure every card on each render, so past that the cards are plain elements.
 - Same roving-tabindex `role="grid"` as the card grid, with lane-shaped keys:
 
 | Key | Action |

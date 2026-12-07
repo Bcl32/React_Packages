@@ -2,7 +2,7 @@ import * as React from "react";
 
 import type { Dayjs } from "dayjs";
 
-import { useDatabaseMutation } from "@bcl32/hooks/useDatabaseMutation";
+import { putRowInCachedLists, useDatabaseMutation } from "@bcl32/hooks/useDatabaseMutation";
 import { Button } from "@bcl32/utils/Button";
 import type { ModelAttribute, ModelData } from "@bcl32/data-utils";
 
@@ -83,11 +83,19 @@ export function EditModelForm({
     await mutation_update_entry.mutate();
   }
 
+  // `update_answers_list_row`: the entity's PATCH answers with the row as its
+  // lists carry it (the fields they share agree). The answer then goes into
+  // every cached list holding the row, and those are left stale rather than
+  // downloaded again to show one edit; roll-ups and detail reads are still
+  // invalidated. Without the flag every key is invalidated, as before.
   const mutation_update_entry = useDatabaseMutation(
     ModelData.update_api_url + "/" + obj_data.id,
     patchBody,
     query_invalidation,
-    "PATCH"
+    "PATCH",
+    ModelData.update_answers_list_row === true
+      ? { onAnswer: (row, queryClient) => putRowInCachedLists(queryClient, query_invalidation, row) }
+      : undefined,
   );
 
   React.useEffect(() => {

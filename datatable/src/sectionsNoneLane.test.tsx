@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 
 import { SectionsView } from "./SectionsView";
+import { LANE_PAGE } from "./BoardView";
 import type { BoardConfig } from "./BoardView";
 import type { RenderSectionWrapper } from "./GroupSections";
 
@@ -19,9 +20,9 @@ const ROWS: Room[] = [
   { id: "b", name: "Den", floor: "Lower" },
 ];
 
-function Sections(props: { board: BoardConfig<Room>; wrap: RenderSectionWrapper }) {
+function Sections(props: { board: BoardConfig<Room>; wrap: RenderSectionWrapper; rows?: Room[] }) {
   const table = useReactTable({
-    data: ROWS,
+    data: props.rows ?? ROWS,
     columns: [{ accessorKey: "name" }],
     getCoreRowModel: getCoreRowModel(),
     getRowId: (r) => r.id,
@@ -71,5 +72,28 @@ describe("SectionsView empty none section", () => {
 
   it("keeps the empty none section while a drag asks for it", () => {
     expect(sectionValues(board(true))).toEqual(["Main", "Lower", "Attic", "__none__"]);
+  });
+});
+
+describe("SectionsView section paging", () => {
+  it("draws one page of a long section and the rest on request", () => {
+    cleanup();
+    const rows: Room[] = Array.from({ length: LANE_PAGE + 7 }, (_, i) => ({
+      id: `r${i}`,
+      name: `Room ${i}`,
+      floor: "Main",
+    }));
+    const wrap: RenderSectionWrapper = (_info, sectionProps, children) => (
+      <div {...sectionProps}>{children}</div>
+    );
+    const { container, getByRole, queryByRole } = render(
+      <Sections board={board()} wrap={wrap} rows={rows} />,
+    );
+    const cards = () => container.querySelectorAll('[role="gridcell"]').length;
+    expect(cards()).toBe(LANE_PAGE);
+    fireEvent.click(getByRole("button", { name: /Show 7 more \(7 not shown\)/ }));
+    expect(cards()).toBe(LANE_PAGE + 7);
+    expect(queryByRole("button", { name: /Show .* more/ })).toBeNull();
+    cleanup();
   });
 });

@@ -6,7 +6,7 @@ import { cn } from "@bcl32/utils/cn";
 import { Card, CardHeader, CardTitle } from "@bcl32/utils/Card";
 import type { RowData } from "@bcl32/data-utils";
 
-import { RowCard, BOARD_POS_ATTR } from "./RowCard";
+import { RowCard, BOARD_POS_ATTR, CARD_MOTION_MAX_ROWS } from "./RowCard";
 import type { CardRenderOptions } from "./RowCard";
 import {
   ROW_SCOPE_ATTR,
@@ -207,6 +207,9 @@ interface LaneBucket<TData extends RowData> {
   items: LaneItem<TData>[];
 }
 
+/** Cards a lane draws at first, and how many more each "show more" adds. */
+export const LANE_PAGE = 60;
+
 /** `"<laneIndex>:<positionInLane>"` — the board's own card coordinate. The row
  *  model index can't serve: a row shown in two lanes has one index and two
  *  cards, so focus would be ambiguous. */
@@ -228,9 +231,13 @@ function posKey(lane: number, pos: number): string {
  * cards draggable, `renderLaneWrapper` makes lanes droppable, and the page owns
  * the drag context and decides what a drop onto a lane writes.
  *
- * Not virtualized. Every list page loads its whole collection client-side and
- * a lane holds a fraction of it; the grid's chunk virtualizer is shaped around
- * a single flat row list and doesn't transfer to per-lane scrolling.
+ * Not virtualized: the grid's chunk virtualizer is shaped around a single flat
+ * row list and doesn't transfer to per-lane scrolling. A lane instead draws
+ * `LANE_PAGE` cards and a "show more" button for the rest: a page loads its
+ * whole collection client-side, and a board of 1,500 rows in three lanes
+ * mounted 1,500 cards (and asked for 1,500 thumbnails) before it could be
+ * read. The lane's header still counts, and its aggregate still sums, every
+ * row; the keyboard and the scroll hand-off reveal what they need.
  */
 export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): JSX.Element {
   const rows = props.table.getRowModel().rows;
@@ -263,7 +270,30 @@ export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): 
   );
 
   const reduceMotion = useReducedMotion();
-  const animated = (props.animate ?? true) && !reduceMotion;
+  const animated =
+    (props.animate ?? true) && !reduceMotion && rows.length <= CARD_MOTION_MAX_ROWS;
+
+  // ---- How much of each lane is drawn --------------------------------------
+  // By lane value, so a lane keeps what it was opened to across a filter or a
+  // sort. Absent means one page.
+  const [shown, setShown] = React.useState<Record<string, number>>({});
+  const limitOf = (laneValue: string) => Math.max(LANE_PAGE, shown[laneValue] ?? 0);
+  /** Draw at least `count` cards of a lane, rounded up to whole pages. */
+  const reveal = React.useCallback((laneValue: string, count: number) => {
+    setShown((prev) => {
+      if (Math.max(LANE_PAGE, prev[laneValue] ?? 0) >= count) return prev;
+      return { ...prev, [laneValue]: Math.ceil(count / LANE_PAGE) * LANE_PAGE };
+    });
+  }, []);
+  /** Draw the first card of row `index`, wherever in its lane it sits. */
+  const revealRowIndex = (index: number) => {
+    for (const bucket of visible) {
+      const pos = bucket.items.findIndex((item) => item.index === index);
+      if (pos < 0) continue;
+      reveal(bucket.lane.value, pos + 1);
+      return;
+    }
+  };
 
   // ---- Scroll hand-off to and from the other layouts -----------------------
   const handleRef = props.scrollHandleRef;
@@ -272,9 +302,14 @@ export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): 
     handleRef.current = {
       getFirstVisibleRowIndex: () =>
         firstVisibleRowIndex(containerRef.current, props.scrollRef.current),
-      // Nothing is virtualized here, so the target card is always in the DOM.
-      scrollToRowIndex: (index) =>
-        scrollRenderedRowToTop(containerRef.current, props.scrollRef.current, index),
+      // The target may sit past its lane's last drawn card: draw up to it,
+      // then scroll once that render has landed.
+      scrollToRowIndex: (index) => {
+        revealRowIndex(index);
+        requestAnimationFrame(() =>
+          scrollRenderedRowToTop(containerRef.current, props.scrollRef.current, index)
+        );
+      },
     };
     return () => {
       handleRef.current = null;
@@ -284,6 +319,7 @@ export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): 
     const pending = props.restoreRowIndex?.current;
     if (pending == null) return;
     props.restoreRowIndex!.current = null;
+    revealRowIndex(pending);
     const raf = requestAnimationFrame(() =>
       scrollRenderedRowToTop(containerRef.current, props.scrollRef.current, pending)
     );
@@ -328,7 +364,11 @@ export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): 
     if (lane < 0 || lane >= visible.length) return;
     const count = visible[lane].items.length;
     if (count === 0) return;
-    setFocus({ lane, pos: Math.max(0, Math.min(pos, count - 1)) });
+    const to = Math.max(0, Math.min(pos, count - 1));
+    // The cursor may walk past the lane's last drawn card (or End may jump to
+    // its last row): draw up to it in the same render that moves the focus.
+    reveal(visible[lane].lane.value, to + 1);
+    setFocus({ lane, pos: to });
     wantFocusRef.current = true;
   };
 
@@ -438,7 +478,10 @@ export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): 
 
           <div className="flex flex-col gap-3">
             {(() => {
-              const cards = bucket.items.map((item, pos) => {
+              const limit = limitOf(bucket.lane.value);
+              const drawn =
+                bucket.items.length > limit ? bucket.items.slice(0, limit) : bucket.items;
+              const cards = drawn.map((item, pos) => {
                 const key = posKey(laneIndex, pos);
                 return (
                   <React.Fragment key={item.row.id}>
@@ -468,6 +511,21 @@ export function BoardView<TData extends RowData>(props: BoardViewProps<TData>): 
                 cards
               );
             })()}
+
+            {bucket.items.length > limitOf(bucket.lane.value) &&
+              (() => {
+                const limit = limitOf(bucket.lane.value);
+                const left = bucket.items.length - limit;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => reveal(bucket.lane.value, limit + LANE_PAGE)}
+                    className="rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  >
+                    Show {Math.min(LANE_PAGE, left)} more ({left} not shown)
+                  </button>
+                );
+              })()}
 
             {bucket.items.length === 0 && (
               <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">

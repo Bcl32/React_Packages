@@ -378,6 +378,15 @@ export const CARD_MOTION = {
   transition: { duration: 0.18, ease: "easeOut" },
 } as const;
 
+/**
+ * The most rows a layout that draws every card (board, sections) animates.
+ * `layout: true` makes framer-motion measure every card on each render of the
+ * view, so a filter keystroke or a sort over a few hundred cards spends its
+ * time measuring rather than drawing. Past this the cards are plain elements:
+ * they appear and move at once.
+ */
+export const CARD_MOTION_MAX_ROWS = 60;
+
 export function RowCard<TData extends RowData>(props: {
   row: Row<TData>;
   /** Index into the sorted row model — the coordinate the scroll hand-off

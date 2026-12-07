@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import React from "react";
-import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 
-import { BoardView } from "./BoardView";
+import { BoardView, LANE_PAGE } from "./BoardView";
 import type { BoardConfig, RenderLaneWrapper } from "./BoardView";
 
 // The board's drop seam: a lane wrapper takes over each lane's element and is
@@ -20,9 +20,13 @@ const ROWS: Task[] = [
 
 const MODEL = { model_attributes: [] } as never;
 
-function Board(props: { board: BoardConfig<Task>; renderLaneWrapper?: RenderLaneWrapper }) {
+function Board(props: {
+  board: BoardConfig<Task>;
+  renderLaneWrapper?: RenderLaneWrapper;
+  rows?: Task[];
+}) {
   const table = useReactTable({
-    data: ROWS,
+    data: props.rows ?? ROWS,
     columns: [{ accessorKey: "title" }],
     getCoreRowModel: getCoreRowModel(),
     getRowId: (r) => r.id,
@@ -92,5 +96,51 @@ describe("BoardView lanes", () => {
     expect(high.style.width).not.toBe("");
     // And the lane's contents are still the package's.
     expect(high.textContent).toContain("Caulk");
+  });
+});
+
+describe("BoardView lane paging", () => {
+  // These find the button by role in the document, so each starts from an empty one.
+  afterEach(cleanup);
+  const many = (n: number): Task[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `h${i}`, title: `Job ${i}`, priority: "high" }));
+  cleanup();
+  const cardsIn = (root: HTMLElement, lane: string) =>
+    root.querySelectorAll(`[role="row"][aria-label="${lane}"] [role="gridcell"]`).length;
+
+  it("draws one page of a long lane, and counts every row in its header", () => {
+    const rows = [...many(LANE_PAGE * 2 + 5), { id: "l", title: "Paint", priority: "low" }];
+    const { container, getByRole } = render(<Board board={board()} rows={rows} />);
+    expect(cardsIn(container, "High")).toBe(LANE_PAGE);
+    expect(cardsIn(container, "Low")).toBe(1);
+    expect(container.querySelector('[role="row"][aria-label="High"]')?.textContent).toContain(
+      String(LANE_PAGE * 2 + 5),
+    );
+    expect(getByRole("button", { name: /Show 60 more \(65 not shown\)/ })).toBeTruthy();
+  });
+
+  it("show more adds a page at a time until the lane is whole", () => {
+    const { container, getByRole, queryByRole } = render(
+      <Board board={board()} rows={many(LANE_PAGE * 2 + 5)} />,
+    );
+    fireEvent.click(getByRole("button", { name: /Show 60 more/ }));
+    expect(cardsIn(container, "High")).toBe(LANE_PAGE * 2);
+    fireEvent.click(getByRole("button", { name: /Show 5 more \(5 not shown\)/ }));
+    expect(cardsIn(container, "High")).toBe(LANE_PAGE * 2 + 5);
+    expect(queryByRole("button", { name: /Show .* more/ })).toBeNull();
+  });
+
+  it("a lane within one page has no button", () => {
+    const { queryByRole } = render(<Board board={board()} rows={many(LANE_PAGE)} />);
+    expect(queryByRole("button", { name: /Show .* more/ })).toBeNull();
+  });
+
+  it("the keyboard draws what it walks into: End reaches the lane's last row", () => {
+    const { container } = render(<Board board={board()} rows={many(LANE_PAGE + 10)} />);
+    const first = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    first.focus();
+    fireEvent.keyDown(first, { key: "End" });
+    expect(cardsIn(container, "High")).toBe(LANE_PAGE + 10);
+    expect(document.activeElement?.textContent).toContain(`Job ${LANE_PAGE + 9}`);
   });
 });
