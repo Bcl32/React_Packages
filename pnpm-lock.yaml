@@ -169,10 +169,10 @@ importers:
         specifier: workspace:^2.10.0
         version: link:../data-utils
       '@bcl32/forms':
-        specifier: workspace:^3.10.0
+        specifier: workspace:^3.12.0
         version: link:../forms
       '@bcl32/hooks':
-        specifier: workspace:^4.2.4
+        specifier: workspace:^4.4.0
         version: link:../hooks
       '@bcl32/utils':
         specifier: workspace:^2.13.0
@@ -270,7 +270,7 @@ importers:
         specifier: workspace:^2.11.0
         version: link:../data-utils
       '@bcl32/hooks':
-        specifier: workspace:^4.2.4
+        specifier: workspace:^4.4.0
         version: link:../hooks
       '@bcl32/utils':
         specifier: workspace:^2.18.0

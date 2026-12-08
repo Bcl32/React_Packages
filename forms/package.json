@@ -1,6 +1,6 @@
 {
   "name": "@bcl32/forms",
-  "version": "3.11.0",
+  "version": "3.12.0",
   "description": "Forms to add new entities to the databases",
   "author": "",
   "license": "ISC",
@@ -119,7 +119,7 @@
   },
   "dependencies": {
     "@bcl32/data-utils": "workspace:^2.11.0",
-    "@bcl32/hooks": "workspace:^4.2.4",
+    "@bcl32/hooks": "workspace:^4.4.0",
     "@bcl32/utils": "workspace:^2.18.0",
     "lucide-react": "^0.447.0",
     "markdown-to-jsx": "^7.7.17"
